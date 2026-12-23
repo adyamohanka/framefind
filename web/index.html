@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrameFind: search by the way you see it</title>
+<meta name="description" content="FrameFind turns vague eyewear taste into precise, explainable frame results.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='%23a33f59' stroke-width='3.5'%3E%3Crect x='2' y='11' width='11' height='10' rx='4'/%3E%3Crect x='19' y='11' width='11' height='10' rx='4'/%3E%3Cpath d='M13 14q3-3 6 0'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="./fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<a class="skip" href="#results">Skip to results</a>
+<section class="stage" id="stage">
+  <header class="bar">
+    <a class="mark" href="./">FrameFind</a>
+    <nav aria-label="Page"><a href="#results">Results</a><a href="#ranking">How ranking works</a><a href="#eval">Relevance check</a></nav>
+    <p class="status" id="status" role="status">Loading catalogue…</p>
+  </header>
+
+  <h1 id="title"><span>Search by the</span><span>way you see it</span></h1>
+  <div class="star" id="star"></div>
+
+  <div class="left" id="left"></div>
+  <div class="right" id="right"></div>
+
+  <div class="ask">
+    <form id="form" role="search">
+      <label class="sr" for="q">Describe the frames you want</label>
+      <input id="q" name="q" type="search" maxlength="300" autocomplete="off" enterkeyhint="search" placeholder="Describe the frames in your head">
+      <button type="submit">Find frames</button>
+    </form>
+    <div class="examples" id="examples"></div>
+  </div>
+  <div class="next" id="next"></div>
+</section>
+
+<main id="layout">
+  <section class="intent" id="intent" aria-label="Interpreted intent"></section>
+  <section class="results" id="results" aria-label="Results" tabindex="-1">
+    <div class="filters" id="filters"></div>
+    <div id="summary" aria-live="polite"></div>
+    <div id="list"></div>
+  </section>
+
+  <section class="notes">
+    <details id="ranking">
+      <summary>How ranking works</summary>
+      <div class="prose">
+        <p><strong>Limits come first.</strong> Budget, size and anything you rule out remove frames completely. A frame outside your fit is never shown as a match. A frame with no listed size is left out rather than guessed.</p>
+        <p><strong>Then preferences earn points.</strong> Only what you asked for counts: shape 28, colour 28, transparency 20, brand 20, product type 16, keywords, material and rim 12 each, shade 10, gender 8. The total is scaled to 100.</p>
+        <p><strong>Close counts, but less.</strong> Soft square and panto sit between round and square, so they fully match that blend. A plain round frame is only one side of it and earns about half. If the catalogue doesn’t list something, it earns a fifth of the points and the card says so.</p>
+        <p><strong>Small nudges break ties.</strong> Frames often suggested for your face shape, and frames bought more often when the catalogue records that, move up slightly. The face-shape nudge is a general styling convention, not a fit measurement.</p>
+        <p><strong>Sizes.</strong> The catalogue’s own size label is used when there is one. Otherwise total frame width is banded: narrow up to 130 mm, medium to 139, wide to 147, extra wide above. Those cut-offs are FrameFind’s assumption, so check the fit before buying.</p>
+      </div>
+    </details>
+    <details id="eval">
+      <summary>Relevance check</summary>
+      <div class="prose" id="evalBody"><p>Scores the ranking against the public labelled queries in your local dataset. Only totals are shown.</p><button type="button" class="ghost" id="runEval">Run the check</button></div>
+    </details>
+  </section>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Vision Hack data is confidential. Nothing in data/ is committed except its README.
+data/*
+!data/README.md
+*.zip
+*.gz
+*.csv
+*.tsv
+*.jsonl
+*.ndjson
+*.parquet
+*.xlsx
+track5*/
+odin_*/
+
+node_modules/
+dist/
+.env
+.env.*
+.DS_Store
+*.log
