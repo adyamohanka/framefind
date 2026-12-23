@@ -19,7 +19,7 @@ export async function status() {
 export async function find(request) {
   if (mode !== 'browser') return call('./api/search', request);
   const t0 = performance.now();
-  const intent = typeof request.query === 'string' ? local.interpret(request.query, local.index) : local.cleanIntent(request.intent);
+  const intent = typeof request.query === 'string' ? local.interpret(request.query, local.index, { reference: request.reference }) : local.cleanIntent(request.intent);
   return { intent, ...local.search(local.index, intent, request), ms: performance.now() - t0 };
 }
 export async function relevance() {

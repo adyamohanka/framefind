@@ -21,6 +21,7 @@ Open http://localhost:5173. With no dataset, it shows 48 fictional frames, clear
 | Command | What it does |
 |---|---|
 | `npm start` | Runs the app |
+| `npm run demo` | Runs the app on the fictional catalogue, even when the dataset is present |
 | `npm test` | Runs the tests, using invented data |
 | `npm run inspect` | Prints file names, column names, row counts and coverage. Never row values |
 | `npm run eval` | Scores the dev split. Use this one while tuning |
@@ -34,7 +35,7 @@ If the port is busy: `PORT=3000 npm start`.
 2. Run `npm run inspect` and check that each column was recognised.
 3. Run `npm start`. The status at the top right should say "Local catalogue".
 
-CSV, TSV, JSON and JSONL files work, loose or zipped. Columns are matched by name. If a guess is wrong, correct it in `data/mapping.json`:
+Excel (.xlsx), CSV, TSV, JSON and JSONL files work, loose or zipped. Columns are matched by name. If a guess is wrong, correct it in `data/mapping.json`:
 
 ```json
 {
@@ -68,19 +69,32 @@ sentence -> interpret -> hard limits -> weighted score -> explanation
 
 ## Relevance check
 
-The public labelled queries are split in half by a fixed hash, with variants of one search kept together. The app reports the held-out half; `npm run eval` uses the other. The weights were set by hand, before anyone on this project had seen the labels. If you tune, use only the dev split.
+The 993 public labelled queries are split in half by a fixed hash. A search and the variants derived from it always stay in the same half. The vocabulary and weights were tuned on the dev half only. The held-out half was then run once.
 
-It reports Recall@10. When a query has more than ten correct frames, ten results can't reach 100%, so a capped figure is shown beside it.
+| Held-out result, 23 December 2026 | |
+|---|---|
+| Queries | 485 |
+| At least one correct frame in the top 10 | 90.7% |
+| Recall@10, capped | 77.9% |
+| Recall@10 | 12.2% |
+| Median search time over 10,000 frames | 17 ms |
+
+Plain Recall@10 is low by design of the metric: half the queries have 260 or more correct frames, and ten results can't cover them. The capped figure divides by 10 for those. Face-paired queries use the shopper's measured face width, and reference-photo queries use the reference frame's catalogue attributes, because both are part of the question.
+
+The app recalculates these figures from your local files. They are never hard-coded.
 
 ## Limitations
 
 - **No photo analysis.** Transparency, shade and in-between shapes come from catalogue text. If the text doesn't say, FrameFind says so. Reading them from photos is the clear next step, and is part of the Track 05 brief.
-- The importer was tested on invented files, not on the real pack.
+- "Cheap" is read as up to ₹1,000 and "lightweight" as 18 g or less. Both are assumptions.
+- "More like this" compares catalogue attributes. It does not look at the photo.
 - Matching is by vocabulary, so an unlisted word only works if the catalogue uses it too.
 - Millimetre size bands are an assumption, and face-shape suggestions are general styling convention. Neither replaces trying a frame on.
-- Parquet and Excel files are not supported.
+- Parquet files are not supported.
 
 ## 60-second demo
+
+Record with `npm run demo`, so no confidential catalogue rows appear in a public video.
 
 | Time | Do | Say |
 |---|---|---|
@@ -90,6 +104,6 @@ It reports Recall@10. When a query has more than ten correct frames, ten results
 | 0:26 | Point at the matches band | "Every result says why it's here, using only what the catalogue lists. Budget and fit are hard limits, so a frame that won't fit never appears as a match." |
 | 0:38 | Filter by shape, then clear | "I can narrow it down from here." |
 | 0:44 | Click "Gold aviator for a wide face" | "When nothing matches everything, it doesn't pretend. It says what's missing and lets me choose what to give up." |
-| 0:54 | Point at the search time | "All local: no API key, and no cost per search." |
+| 0:54 | Switch to `npm start` with the dataset and show only the Relevance check | "On the real 10,000 frames, 91% of held-out searches get a correct frame in the top ten. No API key, and no cost per search." |
 
 Font: Archivo, under the SIL Open Font License (see `web/fonts`).

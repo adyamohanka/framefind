@@ -7,13 +7,14 @@ import { fitsShopper } from './catalog.js';
 // Points each preference is worth. Only the ones the shopper asked for count,
 // and the total is rescaled to 100. Set by hand, not fitted to any labels.
 export const WEIGHTS = {
-  shape: 28, colour: 28, finish: 20, brand: 20, category: 16, tone: 10, keywords: 12,
+  shape: 28, colour: 28, faceShape: 28, build: 14, finish: 20, brand: 20, category: 16, tone: 10, keywords: 12,
   material: 12, rim: 12, gender: 8,
 };
-const NUDGE = { faceShape: 3, popularity: 2 };
+const NUDGE = { faceShape: 3, popularity: 1, everyday: 4, exactSize: 3 };
+const METALS = ['metal', 'titanium', 'stainless-steel'];
 export const LABELS = {
   shape: 'shape', colour: 'colour', finish: 'transparency', brand: 'brand', category: 'product type', tone: 'shade',
-  keywords: 'keywords', material: 'material', rim: 'rim', gender: 'gender', budget: 'budget', fit: 'size', exclusions: 'exclusions',
+  keywords: 'keywords', material: 'material', rim: 'rim', gender: 'gender', faceShape: 'face shape', build: 'build', budget: 'budget', fit: 'size', exclusions: 'exclusions',
 };
 const near = (table, a, b) => (a === b ? 1 : table[pairKey(a, b)] ?? 0);
 const best = (list, f) => list.reduce((m, x) => Math.max(m, f(x)), 0);
@@ -23,11 +24,27 @@ const rupees = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 // Each scorer returns [score 0..1 or null when the catalogue doesn't say, sentence].
 const SCORERS = {
   colour(p, it) {
-    if (!p.colours.length) return [null, p.colourRaw ? `colour is listed only as “${p.colourRaw}”` : 'Colour isn’t listed'];
+    if (!p.colours.length && !it.colours.every((c) => p.accents.includes(c))) return [null, p.colourRaw ? `colour is listed only as “${p.colourRaw}”` : 'Colour isn’t listed'];
     const each = it.colours.map((c) => best(p.colours, (x) => near(COLOUR_NEAR, c, x)));
     const s = it.colourMode === 'any' ? Math.max(...each) : each.reduce((a, b) => a + b, 0) / each.length;
     const have = names(COLOURS, p.colours);
-    return [s, s === 1 ? have : `colour is ${have}, not ${names(COLOURS, it.colours, it.colourMode === 'any' ? ' or ' : ' and ')}`];
+    if (s < 1) {
+      const all = [...p.colours, ...p.accents], hits = it.colours.filter((c) => all.includes(c));
+      if (it.colourMode === 'any' ? hits.length : hits.length === it.colours.length) return [1, `${names(COLOURS, hits)} accents (${have || p.colourRaw || 'unlisted'} front)`, 0.8];
+    }
+    // "Maroon" should put maroon above other reds, though every red is still a match.
+    const named = it.colourTerms.every((t) => t.split(' ').every((w) => p.text.has(w)));
+    return [s, s === 1 ? have : `colour is ${have}, not ${names(COLOURS, it.colours, it.colourMode === 'any' ? ' or ' : ' and ')}`, s === 1 && !named ? 0.85 : undefined];
+  },
+  faceShape(p, it) {
+    const ok = p.shapes.some((s) => FACE_SHAPES[it.faceShape].includes(s));
+    return [p.shapes.length ? +ok : null, ok ? `${names(SHAPES, p.shapes)} shape, which suits ${it.faceShape} faces` : `${names(SHAPES, p.shapes) || 'its'} shape isn’t one usually suggested for ${it.faceShape} faces`];
+  },
+  build(p, it) {
+    if (it.build === 'light') return [p.weight || p.lightLabel ? +(p.lightLabel || p.weight <= 18) : null, p.weight ? `${p.weight} g` : p.lightLabel ? 'listed as light' : 'Weight isn’t listed'];
+    if (!p.material && !p.rim) return [null, 'Build isn’t listed'];
+    if (it.build === 'thin') { const ok = METALS.includes(p.material) || ['rimless', 'half'].includes(p.rim); return [+ok, ok ? 'slim build (metal or partly rimless)' : 'build isn’t slim']; }
+    const ok = p.material === 'acetate' && p.rim === 'full'; return [+ok, ok ? 'chunky build (full acetate rim)' : 'not a full acetate rim'];
   },
   tone(p, it) {
     const want = names(TONES, it.tones);
@@ -37,6 +54,7 @@ const SCORERS = {
     return [s, s === 1 ? `${want} shade` : `shade is listed as ${names(TONES, p.tones)}, not ${want}`];
   },
   finish(p, it) {
+    if (p.finish !== it.finish && p.accentFinish === it.finish) return [1, `${it.finish} parts`, 0.8];
     if (!p.finish) return [null, 'Transparency isn’t listed'];
     if (p.finish === it.finish) return [1, FINISHES[p.finish].toLowerCase()];
     const s = p.finish !== 'opaque' && it.finish !== 'opaque' ? 0.7 : 0;
@@ -82,7 +100,7 @@ const SCORERS = {
 function simple(key, dict, title, want) {
   return (p, it) => {
     if (!p[key]) return [null, `${title} isn’t listed`];
-    const ok = want(it).includes(p[key]) || (key === 'material' && want(it).includes('metal') && ['titanium', 'stainless-steel'].includes(p[key]));
+    const ok = want(it).includes(p[key]) || (key === 'material' && want(it).includes('metal') && METALS.includes(p[key]));
     const have = dict[p[key]].toLowerCase();
     return [ok ? 1 : 0, ok ? have : `${title.toLowerCase()} is ${have}, not ${names(dict, want(it), ' or ')}`];
   };
@@ -92,6 +110,7 @@ function wanted(it) {
   const on = {
     shape: it.shapes.length, colour: it.colours.length, finish: it.finish, brand: it.brands.length, category: it.category,
     tone: it.tones.length, keywords: it.keywords.length, material: it.materials.length, rim: it.rims.length, gender: it.gender,
+    faceShape: Object.hasOwn(FACE_SHAPES, it.faceShape ?? '') && !it.shapes.length, build: it.build,
   };
   return Object.keys(on).filter((k) => on[k]);
 }
@@ -114,14 +133,14 @@ export function search(index, it, { filters = {}, limit = 24, minScore = 25 } = 
   const f = cleanFilters(filters), prefs = wanted(it);
   const total = prefs.reduce((s, k) => s + WEIGHTS[k], 0);
   // A catalogue with no sizes at all can't be filtered on size; say so instead.
-  const fitCheckable = index.coverage.fit > 0, priceCheckable = index.coverage.price > 0;
-  const fitAsked = !!FIT_ACCEPTS[it.fit], budgetAsked = it.budget.max !== null || it.budget.min !== null;
+  const fitCheckable = it.fitRange ? index.coverage.width > 0 : index.coverage.fit > 0, priceCheckable = index.coverage.price > 0;
+  const fitAsked = !!it.fitRange || !!FIT_ACCEPTS[it.fit], budgetAsked = it.budget.max !== null || it.budget.min !== null;
 
   const hits = [], pool = [], almost = { fit: 0, budget: 0 }, blocked = { fit: 0, budget: 0, both: 0 }; let cheapestInFit = null, unknownFit = 0;
   const only = it.productId ? [index.products.find((p) => p.id === it.productId)].filter(Boolean) : index.products;
   for (const p of only) {
-    if (excluded(p, it.exclude)) continue;
-    const fitOk = !fitAsked || !fitCheckable || fitsShopper(p, it.fit);
+    if (p.id === it.reference || excluded(p, it.exclude)) continue;
+    const fitOk = !fitAsked || !fitCheckable || fitsShopper(p, it);
     const priceOk = !budgetAsked || !priceCheckable || inBudget(p, it.budget);
     if (!fitOk || !priceOk) {
       blocked[!fitOk && !priceOk ? 'both' : !fitOk ? 'fit' : 'budget']++;
@@ -144,7 +163,7 @@ export function search(index, it, { filters = {}, limit = 24, minScore = 25 } = 
     const missed = parts.filter((x) => x.status !== 'match');
     hits.push({
       p, parts, missed, faceOk, full: missed.length === 0,
-      score: total ? (100 * got) / total : 0, nudge: (faceOk ? NUDGE.faceShape : 0) + NUDGE.popularity * p.pop,
+      score: total ? (100 * got) / total : 0, nudge: (faceOk ? NUDGE.faceShape : 0) + (!it.category && p.category === 'eyeglasses' ? NUDGE.everyday : 0) + (it.fit && p.fit === it.fit && !/extra/i.test(it.fit === 'narrow' ? p.sizeRaw ?? '' : '') ? NUDGE.exactSize : 0) + NUDGE.popularity * p.pop,
     });
   }
   hits.sort((a, b) => b.full - a.full || (b.score + b.nudge) - (a.score + a.nudge) || (a.p.id < b.p.id ? -1 : 1));
@@ -208,12 +227,12 @@ function present({ p, parts, faceOk, full, score }, it, { fitAsked, fitCheckable
   if (ok.length) why.push(`Matches: ${join(ok)}.`);
   const facts = [];
   if (fitAsked && fitCheckable) {
-    facts.push(p.fitSource === 'label' ? `size is listed as ${FITS[p.fit].toLowerCase()}, within your ${FITS[it.fit].toLowerCase()} fit band`
+    facts.push(it.fitRange ? `at ${p.width} mm across it is within 5 mm of your face width` : p.fitSource === 'label' ? `size is listed as ${FITS[p.fit].toLowerCase()}, within your ${FITS[it.fit].toLowerCase()} fit band`
       : `at ${p.width} mm across it falls in the ${FITS[p.fit].toLowerCase()} band, within your fit`);
   }
   if (it.budget.max !== null && p.price !== null) facts.push(p.price === it.budget.max ? 'the price is exactly your budget' : `it is ${rupees(it.budget.max - p.price)} under your budget`);
   if (facts.length) why.push(`${cap(join(facts))}.`);
-  if (faceOk) why.push(`This shape is often suggested for ${it.faceShape} faces.`);
+  if (faceOk && !prefs.includes('faceShape')) why.push(`This shape is often suggested for ${it.faceShape} faces.`);
   const caveats = parts.filter((x) => x.status !== 'match').map((x) => cap(x.text));
   if (fitAsked && !fitCheckable) caveats.push('Fit not checked');
   return {

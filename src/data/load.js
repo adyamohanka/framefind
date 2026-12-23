@@ -16,7 +16,7 @@ function rowsFrom(table, map) {
     // One row per purchase: keep the product once, and count how often it sold.
     if (seen) { seen.times++; continue; }
     const row = { times: 1 };
-    for (const [f, i] of fields) row[f] = r[i];
+    for (const [f, i] of fields) row[f] = Array.isArray(i) ? i.map((j) => r[j]).join(' ') : r[i];
     row.id = id;
     byId.set(id, row);
   }
@@ -27,7 +27,7 @@ function rowsFrom(table, map) {
 
 export function loadData(dir) {
   const done = (status, message, index, extra = {}) => ({ status, message, index, labels: [], queries: [], images: new Map(), tables: [], problems: [], ...extra });
-  if (!existsSync(dir)) return done('demo', 'No dataset found. Showing a small fictional demo catalogue.', demoIndex());
+  if (!dir || !existsSync(dir)) return done('demo', 'No dataset found. Showing a small fictional demo catalogue.', demoIndex());
   let folder, override = {};
   try {
     const m = join(dir, 'mapping.json');

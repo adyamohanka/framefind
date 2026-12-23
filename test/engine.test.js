@@ -55,3 +55,11 @@ test('filters narrow results and hostile input is cleaned', () => {
   assert.ok(run('pink', { filters: { shapes: ['panto'] } }).results.every((r) => r.shapes.includes('panto')));
   for (const bad of [null, 5, { colours: 'x', budget: 'y' }, { shapes: ['zzz'], fit: 'constructor', finish: '<b>' }, { colours: ['constructor'], shapes: ['toString'], category: 'valueOf' }]) search(index, cleanIntent(bad), { filters: bad });
 });
+test('Hinglish, build, measured face width and "like this" searches', () => {
+  const it = read('halka kala chashma gol chehre ke liye');
+  assert.deepEqual([it.build, it.colours, it.faceShape, it.shapes], ['light', ['black'], 'round', []]);
+  assert.deepEqual(read('my face is 140 mm wide').fitRange, { min: 135, max: 145 });
+  const like = interpret('but matte black', index, { reference: 'DEMO-034' });
+  assert.deepEqual([like.shapes, like.colours, like.tones], [['aviator'], ['black'], ['matte']]);
+  assert.ok(search(index, like, { limit: 60 }).results.every((r) => r.id !== 'DEMO-034'));
+});

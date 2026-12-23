@@ -1,9 +1,9 @@
-import { FACE_SHAPES, STOPWORDS, bandFromWidth, COLOURS, TONES, FINISHES, SHAPES, FITS, RIMS, MATERIALS, CATEGORIES, GENDERS } from './vocab.js';
+import { FACE_SHAPES, STOPWORDS, FACE_TOLERANCE_MM, BUILDS, COLOURS, TONES, FINISHES, SHAPES, FITS, RIMS, MATERIALS, CATEGORIES, GENDERS } from './vocab.js';
 import { normalise, lookup, correct, uniq } from './text.js';
 
 export const emptyIntent = () => ({
   query: '', colours: [], colourMode: 'all', tones: [], finish: null, shapes: [], shapeMode: 'any',
-  budget: { min: null, max: null }, fit: null, faceShape: null, materials: [], rims: [],
+  budget: { min: null, max: null }, fit: null, fitRange: null, build: null, colourTerms: [], reference: null, faceShape: null, materials: [], rims: [],
   category: null, gender: null, brands: [], productId: null, keywords: [],
   exclude: { colours: [], shapes: [], materials: [], rims: [], finishes: [] },
   unused: [], corrections: [],
@@ -26,21 +26,24 @@ const FACE_WORD = [...Object.keys(FACE_SIZE), ...Object.keys(FACE_FORM)].join('|
 const NEGATORS = new Set(['no', 'not', 'without', 'avoid', 'except', 'hate', 'never', 'non', 'dont', 'nor', 'excluding']);
 const BLEND = /\b(between|mix|hybrid|cross|blend|meets|halfway|half way|not quite|part|combination|crossover)\b/;
 
-export function interpret(query, index = null) {
+export function interpret(query, index = null, { reference = null, shopper = null } = {}) {
   const intent = emptyIntent();
   intent.query = String(query ?? '').slice(0, 300);
-  let text = ` ${normalise(intent.query)} `;
+  let text = ` ${normalise(intent.query).replace(/\b(chehra|chehre|chehera|muh|munh)\b/g, 'face')} `;
 
   // An exact product ID is the most specific request there is.
   if (index) for (const t of text.trim().split(' ')) if (t.length >= 4 && /\d/.test(t) && index.byId.has(t)) {
     intent.productId = index.byId.get(t).id; text = text.replace(` ${t} `, ' | ');
   }
   // Face width in mm, then face words, so "round face" never becomes a round frame.
-  text = text.replace(/\b(\d{3})\s*mm\b/, (m, mm) => { intent.fit = bandFromWidth(+mm); return ' | '; });
+  text = text.replace(/\b(\d{3})\s*mm\b/, (m, mm) => { if (+mm >= 100 && +mm <= 180) intent.fitRange = { min: +mm - FACE_TOLERANCE_MM, max: +mm + FACE_TOLERANCE_MM }; return ' | '; });
   for (const [re, make] of BUDGET_RULES) {
     const m = text.match(re);
     if (m) { intent.budget = make(m); text = text.replace(m[0], ' | '); break; }
   }
+  // "Cheap" needs a number. ₹1,000 is an assumption, shown as an editable budget.
+  if (intent.budget.max === null && intent.budget.min === null && /\b(cheap|sasta|saste|sasti|affordable|budget)\b/.test(text)) intent.budget.max = 1000;
+  text = text.replace(/\b(sasta|saste|sasti)\b/g, ' ');
   const readFace = (words) => words.split(' ').forEach((w) => {
     if (FACE_SIZE[w] && !intent.fit) intent.fit = FACE_SIZE[w];
     if (FACE_FORM[w]) intent.faceShape = FACE_FORM[w];
@@ -63,10 +66,15 @@ export function interpret(query, index = null) {
       if (meaning.m) ex.materials.push(meaning.m);
       if (meaning.r) ex.rims.push(meaning.r);
       if (meaning.f) ex.finishes.push(meaning.f);
-      if (meaning.t && !meaning.c) intent.unused.push(`not ${term}`);
+      if (meaning.t && !meaning.c) {
+        if (meaning.t[0] === 'glossy') intent.tones.push('matte');
+        else if (meaning.t[0] === 'matte') intent.tones.push('glossy');
+        else intent.unused.push(`not ${term}`);
+      }
       return;
     }
-    if (meaning.c) { intent.colours.push(...meaning.c); if (meaning.any) intent.colourMode = 'any'; }
+    if (meaning.b) intent.build = meaning.b;
+    if (meaning.c) { intent.colourTerms.push(term); intent.colours.push(...meaning.c); if (meaning.any) intent.colourMode = 'any'; }
     if (meaning.t) intent.tones.push(...meaning.t);
     if (meaning.f) intent.finish = meaning.f;
     if (meaning.s) { intent.shapes.push(...meaning.s); if (meaning.blend) intent.shapeMode = 'blend'; }
@@ -91,7 +99,7 @@ export function interpret(query, index = null) {
     if (negated) negated--;
     if (!STOPWORDS.has(t) && t.length > 1) {
       // A word the catalogue itself uses is not a typo.
-      const fixed = index?.vocab.has(t) ? null : correct(t);
+      const fixed = index?.vocab.has(t) ? null : correct(t, index?.brandWords);
       if (fixed) {
         intent.corrections.push([t, fixed]);
         toks[i] = fixed;
@@ -104,6 +112,7 @@ export function interpret(query, index = null) {
 
   for (const k of ['colours', 'tones', 'shapes', 'materials', 'rims', 'brands']) intent[k] = uniq(intent[k]);
   for (const k of Object.keys(intent.exclude)) intent.exclude[k] = uniq(intent.exclude[k]);
+  applyContext(intent, index, reference, shopper);
   if (saidOr && intent.colours.length > 1) intent.colourMode = 'any';
   if (intent.shapes.length === 2 && blend) intent.shapeMode = 'blend';
   if (intent.shapes.length !== 2) intent.shapeMode = 'any';
@@ -114,14 +123,29 @@ export function interpret(query, index = null) {
   return intent;
 }
 
+// A frame to start from ("like this, but matte") and a measured shopper.
+// Whatever the sentence says wins over both.
+function applyContext(intent, index, reference, shopper) {
+  const p = reference && index?.byId.get(normalise(reference));
+  if (p) {
+    intent.reference = p.id;
+    if (!intent.shapes.length) intent.shapes = [...p.shapes];
+    if (!intent.colours.length && !intent.finish) { intent.colours = [...p.colours]; intent.finish = p.finish; }
+    intent.category ??= p.category; intent.gender ??= p.gender;
+  }
+  if (shopper?.faceWidth >= 100 && shopper.faceWidth <= 180) intent.fitRange ??= { min: shopper.faceWidth - FACE_TOLERANCE_MM, max: shopper.faceWidth + FACE_TOLERANCE_MM };
+  if (shopper?.gender) intent.gender ??= shopper.gender;
+  if (intent.fitRange) intent.fit = null;
+}
+
 // Anything that arrives over HTTP goes through here before it reaches the ranker.
 export function cleanIntent(raw) {
   const base = emptyIntent(), r = raw && typeof raw === 'object' ? raw : {};
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 12).map((x) => x.slice(0, 80)) : []);
   const str = (v) => (typeof v === 'string' && v ? v.slice(0, 300) : null);
   const num = (v) => (v === null || v === '' || v === undefined || !Number.isFinite(+v) || +v < 0 ? null : +v);
-  for (const k of ['colours', 'tones', 'shapes', 'materials', 'rims', 'brands', 'keywords', 'unused']) base[k] = uniq(list(r[k]));
-  for (const k of ['finish', 'fit', 'faceShape', 'category', 'gender', 'productId']) base[k] = str(r[k]);
+  for (const k of ['colours', 'tones', 'shapes', 'materials', 'rims', 'brands', 'keywords', 'unused', 'colourTerms']) base[k] = uniq(list(r[k]));
+  for (const k of ['finish', 'fit', 'faceShape', 'category', 'gender', 'productId', 'reference']) base[k] = str(r[k]);
   for (const k of Object.keys(base.exclude)) base.exclude[k] = list(r.exclude?.[k]);
   // Keep only values the vocabulary knows.
   const lists = { colours: COLOURS, tones: TONES, shapes: SHAPES, materials: MATERIALS, rims: RIMS };
@@ -131,6 +155,9 @@ export function cleanIntent(raw) {
   base.query = str(r.query) ?? '';
   base.colourMode = r.colourMode === 'any' ? 'any' : 'all';
   base.shapeMode = r.shapeMode === 'blend' && base.shapes.length === 2 ? 'blend' : 'any';
+  const lo = num(r.fitRange?.min), hi = num(r.fitRange?.max);
+  base.fitRange = lo !== null && hi !== null ? { min: lo, max: hi } : null;
+  base.build = Object.hasOwn(BUILDS, r.build ?? '') ? r.build : null;
   base.budget = { min: num(r.budget?.min), max: num(r.budget?.max) };
   return base;
 }

@@ -14,11 +14,13 @@ const idList = (v) => {
 };
 
 export function collectLabels({ labels, queries, override = {} }) {
-  const text = new Map(), parent = new Map(), rel = new Map();
+  const text = new Map(), context = new Map(), parent = new Map(), rel = new Map();
   for (const t of [...queries, ...labels]) {
     const m = mapQueries(t.columns, override.queries?.[t.name]);
     if (m.qid >= 0 && m.text >= 0) for (const r of t.rows) {
       text.set(String(r[m.qid]), String(r[m.text]));
+      // The shopper's measured face and the reference frame are part of the question, not the answer.
+      context.set(String(r[m.qid]), { reference: r[m.reference] || null, shopper: r[m.faceWidth] ? { faceWidth: +r[m.faceWidth], gender: { male: 'men', female: 'women' }[String(r[m.shopperGender]).toLowerCase()] } : null });
       if (m.parent >= 0 && r[m.parent]) parent.set(String(r[m.qid]), String(r[m.parent]));
     }
   }
@@ -39,7 +41,7 @@ export function collectLabels({ labels, queries, override = {} }) {
     const words = text.get(q);
     // Variants of one search must land on the same side of the split.
     const root = parent.has(q) ? text.get(parent.get(q)) ?? parent.get(q) : words;
-    return { text: words, ids, group: normalise(root).split(' ').sort().join(' ') };
+    return { context: context.get(q) ?? {}, text: words, ids, group: normalise(root).split(' ').sort().join(' ') };
   });
 }
 
@@ -58,8 +60,8 @@ export async function evaluate(data, split = 'heldout') {
 
   let recall = 0, capped = 0, hit = 0; const times = [], sizes = [];
   for (let i = 0; i < usable.length; i++) {
-    const { text, ids } = usable[i], t0 = performance.now();
-    const top = rankIds(index, interpret(text, index), 10);
+    const { text, ids, context } = usable[i], t0 = performance.now();
+    const top = rankIds(index, interpret(text, index, context), 10);
     times.push(performance.now() - t0);
     const got = top.filter((id) => ids.has(normalise(id))).length;
     recall += got / ids.size; capped += got / Math.min(10, ids.size); hit += got > 0; sizes.push(ids.size);

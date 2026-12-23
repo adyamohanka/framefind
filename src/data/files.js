@@ -1,6 +1,7 @@
-// Reads CSV, TSV, JSON and JSONL files, loose or inside a .zip or .gz.
+// Reads CSV, TSV, JSON, JSONL and Excel (.xlsx) files, loose or inside a .zip or .gz.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, basename, extname, relative } from 'node:path';
+import { readXlsx } from './xlsx.js';
 import { inflateRawSync, gunzipSync } from 'node:zlib';
 
 const MAX_BYTES = 600 * 1024 * 1024;
@@ -99,6 +100,12 @@ export function readFolder(dir) {
     try { const t = parseTable(name, read()); if (t?.columns.length) tables.push({ name, ...t }); else others.push(name); }
     catch (e) { problems.push(`${basename(name)}: ${e instanceof SyntaxError ? 'could not be parsed' : e.message}`); }
   };
+  const workbook = (name, read) => {
+    try {
+      const sheets = readXlsx([...unzip(read())]).filter((s) => s.columns.some(Boolean));
+      for (const { sheet, ...t } of sheets) tables.push({ name: sheets.length > 1 ? `${name}#${sheet}` : name, ...t });
+    } catch (e) { problems.push(`${basename(name)}: ${e.message}`); }
+  };
   for (const path of walk(dir)) {
     const name = relative(dir, path);
     if (IMAGE.test(path)) { images.set(basename(path).replace(/\.[^.]+$/, '').toLowerCase(), path); images.set(basename(path).toLowerCase(), path); continue; }
@@ -108,10 +115,12 @@ export function readFolder(dir) {
       try {
         for (const e of unzip(readFileSync(path))) {
           if (TABLE.test(e.name)) table(e.name, e.read);
+          else if (/\.xlsx$/i.test(e.name)) workbook(e.name, e.read);
           else others.push(e.name);
         }
       } catch (e) { problems.push(`${name}: ${e.message}`); }
-    } else if (TABLE.test(path)) table(name, () => readFileSync(path));
+    } else if (/\.xlsx$/i.test(path)) workbook(name, () => readFileSync(path));
+    else if (TABLE.test(path)) table(name, () => readFileSync(path));
     else if (/\.(csv|tsv|jsonl?|ndjson)\.gz$/i.test(path)) table(name.slice(0, -3), () => gunzipSync(readFileSync(path), { maxOutputLength: MAX_BYTES }));
     else others.push(name);
   }

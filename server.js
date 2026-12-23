@@ -47,7 +47,7 @@ export function createApp(dataDir) {
       if (path === '/api/status') return json(res, 200, { status: data.status, message: data.message, frames: index.products.length, coverage: index.coverage });
       if (path === '/api/search' && req.method === 'POST') {
         const b = await body(req), t0 = performance.now();
-        const intent = typeof b.query === 'string' ? interpret(b.query, index) : cleanIntent(b.intent);
+        const intent = typeof b.query === 'string' ? interpret(b.query, index, { reference: typeof b.reference === 'string' ? b.reference : null }) : cleanIntent(b.intent);
         const out = withImages(search(index, intent, { filters: b.filters, limit: b.limit ?? 24 }));
         return json(res, 200, { intent, ...out, ms: performance.now() - t0 });
       }
@@ -70,7 +70,7 @@ export function createApp(dataDir) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { server, data } = createApp(resolve(process.env.FRAMEFIND_DATA ?? join(ROOT, 'data')));
+  const { server, data } = createApp(process.argv.includes('--demo') ? null : resolve(process.env.FRAMEFIND_DATA ?? join(ROOT, 'data')));
   const port = Number(process.env.PORT ?? 5173), host = process.env.HOST ?? '127.0.0.1';
   server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} is busy. Try: PORT=${port + 1} npm start` : e.message); process.exit(1); });
   server.listen(port, host, () => {

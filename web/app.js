@@ -1,6 +1,6 @@
 import { status, find, relevance } from './backend.js';
 import { illustrate, stage } from './illustration.js';
-import { COLOURS, TONES, FINISHES, SHAPES, FITS, RIMS, MATERIALS, CATEGORIES, GENDERS } from './src/core/vocab.js';
+import { COLOURS, TONES, FINISHES, SHAPES, FITS, BUILDS, RIMS, MATERIALS, CATEGORIES, GENDERS } from './src/core/vocab.js';
 
 const $ = (id) => document.getElementById(id);
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -57,6 +57,7 @@ function renderIntent() {
   const one = (key, dict, label) => (it[key] ? chip(key, dict, it[key], label) : adder(key, dict, `Add ${label.toLowerCase()}`));
   const money = (k, label) => `<label class="money"><span>${label}</span><b>₹</b><input id="budget.${k}" inputmode="numeric" pattern="[0-9]*" value="${it.budget[k] ?? ''}" placeholder="any"></label>`;
   const more = [
+    it.reference && tag('reference', `Like ${it.reference}`), it.fitRange && tag('fitRange', `Frame ${it.fitRange.min}–${it.fitRange.max} mm wide`), it.build && tag('build', BUILDS[it.build]),
     ...it.materials.map((v, i) => tag(`materials.${i}`, MATERIALS[v] ?? v)), ...it.rims.map((v, i) => tag(`rims.${i}`, RIMS[v] ?? v)),
     it.category && tag('category', CATEGORIES[it.category] ?? it.category), it.gender && tag('gender', GENDERS[it.gender] ?? it.gender),
     ...it.brands.map((v, i) => tag(`brands.${i}`, v)), it.productId && tag('productId', it.productId), it.faceShape && tag('faceShape', `${it.faceShape} face`),
@@ -171,7 +172,7 @@ $('stage').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'nextFrame') step();
   if (b.id === 'pause') { show.paused = !show.paused; star(false); }
-  if (b.dataset.fit) { state.intent.fit = state.intent.fit === b.dataset.fit ? null : b.dataset.fit; again(); }
+  if (b.dataset.fit) { state.intent.fit = state.intent.fit === b.dataset.fit ? null : b.dataset.fit; state.intent.fitRange = null; again(); }
 });
 
 function card(r) {
@@ -183,6 +184,7 @@ function card(r) {
     <p class="id">${h([r.demo ? null : r.brand, r.id].filter(Boolean).join(' · '))}</p>
     ${r.why || r.caveats.length ? `<p class="why">${h(r.why)}${r.caveats.length ? ` <span>${h(r.caveats.join('. '))}.</span>` : ''}</p>` : ''}
     ${r.parts.length ? `<ul class="marks">${r.parts.map((p) => `<li data-s="${p.status}"><span aria-hidden="true">${MARK[p.status]}</span> ${h(p.label)}<span class="sr"> ${SAY[p.status]}</span></li>`).join('')}</ul>` : ''}
+    <button type="button" class="like" data-like="${h(r.id)}" data-name="${h(r.name)}">More like this</button>
     <p class="facts">${facts.map(h).join(' · ') || 'No other attributes listed'}</p>
   </article>`;
 }
@@ -225,7 +227,8 @@ document.addEventListener('error', (e) => { // a photo that won't load becomes a
 }, true);
 $('results').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  const { act, relax } = b.dataset, it = state.intent;
+  const { act, relax, like } = b.dataset, it = state.intent;
+  if (like) { state.filters = noFilters(); state.searched = true; $('q').value = ''; scrollTo({ top: 0 }); run({ query: '', reference: like }); }
   if (act === 'clear') { state.filters = noFilters(); again(); }
   if (act === 'more') { state.limit = Math.min(60, state.limit + 24); again({ keepLimit: true }); }
   if (act === 'retry') boot();
@@ -233,9 +236,9 @@ $('results').addEventListener('click', (e) => {
     const lists = { shape: 'shapes', colour: 'colours', tone: 'tones', material: 'materials', rim: 'rims', brand: 'brands', keywords: 'keywords' };
     for (const key of relax.split('+')) {
       if (lists[key]) it[lists[key]] = [];
-      if (['finish', 'category', 'gender'].includes(key)) it[key] = null;
+      if (['finish', 'category', 'gender', 'faceShape', 'build'].includes(key)) it[key] = null;
     }
-    if (relax.includes('fit')) it.fit = null;
+    if (relax.includes('fit')) it.fit = it.fitRange = null;
     if (relax.includes('budget')) it.budget = b.dataset.cheapest ? { ...it.budget, max: +b.dataset.cheapest } : { min: null, max: null };
     again(); $('results').focus({ preventScroll: true });
   }

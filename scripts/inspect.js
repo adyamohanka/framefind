@@ -8,7 +8,7 @@ for (const t of d.tables) {
   console.log(`${t.name}  [${t.role}]  ${t.rows.length.toLocaleString('en-IN')} rows`);
   console.log(`  columns: ${t.columns.join(', ')}`);
   const m = t.role === 'catalogue' ? mapCatalogue(t.columns, d.override?.catalogue?.[t.name]) : ['labels', 'queries'].includes(t.role) ? mapQueries(t.columns, d.override?.queries?.[t.name]) : {};
-  const used = Object.entries(m).filter(([, i]) => i >= 0).map(([f, i]) => `${f} <- ${t.columns[i]}`);
+  const used = Object.entries(m).filter(([, i]) => (Array.isArray(i) ? i.length : i >= 0)).map(([f, i]) => `${f} <- ${[i].flat().map((j) => t.columns[j]).join(' + ')}`);
   if (used.length) console.log(`  used as: ${used.join(', ')}`);
   console.log();
 }

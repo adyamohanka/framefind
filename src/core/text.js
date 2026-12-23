@@ -31,11 +31,11 @@ export function editDistance(a, b, max) {
   }
   return prev[b.length];
 }
-export function correct(word) {
+export function correct(word, extra = []) {
   if (word.length < 4 || STOPWORDS.has(word) || /\d/.test(word)) return null;
   const max = word.length >= 8 ? 2 : 1;
   let best = null, bestD = max + 1;
-  for (const t of FUZZY_TERMS) {
+  for (const t of [...FUZZY_TERMS, ...extra]) {
     if (t[0] !== word[0] || (word.length === 4 && t.length !== 5)) continue; // four letters: only a dropped one
     const d = editDistance(word, t, max);
     if (d < bestD) { best = t; bestD = d; }

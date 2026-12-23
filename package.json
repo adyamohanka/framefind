@@ -4,9 +4,12 @@
   "private": true,
   "description": "Search by the way you see it. Explainable eyewear search.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server.js",
+    "demo": "node server.js --demo",
     "dev": "node --watch server.js",
     "test": "node --test \"test/*.test.js\"",
     "inspect": "node scripts/inspect.js",

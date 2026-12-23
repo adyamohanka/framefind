@@ -9,6 +9,7 @@ const EXACT = {
   price: 'lenskartprice sellingprice offerprice finalprice saleprice currentprice price priceinr amount marketprice mrp',
   shape: 'frameshape shape shapename',
   colour: 'framecolour framecolor colour color frontcolor frontcolour colorname colourname primarycolor',
+  templeColour: 'templecolour templecolor',
   material: 'framematerial material frontmaterial',
   rim: 'frametype rimtype rim framestyle',
   category: 'producttype category productcategory classification',
@@ -20,7 +21,7 @@ const EXACT = {
   image: 'imageurl image imagepath imagelink frontimage imageurls images photo primaryimage thumbnail',
   finish: 'transparency frametransparency finish framefinish translucency opacity',
   popularity: 'purchasecount soldcount unitssold ordercount popularity purchases orders',
-  text: 'description tags collection keywords',
+  weight: 'weightg weight weightgrams', weightGroup: 'weightgroup',
 };
 const LOOSE = [
   ['shape', /shape/, /face/], ['colour', /colou?r/, /lens|skin|temple/], ['material', /material/, /lens|temple/], ['price', /price|mrp/, null],
@@ -46,6 +47,8 @@ export function mapCatalogue(columns, override = {}) {
     if (i < 0) throw new Error(`mapping.json: no column called “${col}”`);
     out[field] = i;
   }
+  // Searchable prose: every one of these that exists.
+  out.text = keys.flatMap((k, i) => (!used.has(i) && /^(title|description|tags|keywords|collection|subcollection|modelno|subbrand)$/.test(k) ? [i] : []));
   return out;
 }
 
@@ -59,7 +62,8 @@ export function mapQueries(columns, override = {}) {
     pid: at('product_id', 'productid pid sku skuid itemid frameid docid relevantid matchid'),
     pids: at('product_ids', 'productids relevantids relevantproductids matches matchedids matchedproductids matchids rightmatches expected expectedids gold goldids relevant answers results products'),
     grade: at('relevance', 'relevance relevant label grade ismatch isrelevant match'),
-    parent: at('group', 'parentqueryid sourcequeryid derivedfrom parentid sourceid basequery originalquery parentquery seedquery groupid'),
+    reference: at('reference', 'referenceproductid referenceid'), faceWidth: at('face_width', 'shopperfacewidthmm facewidthmm'), shopperGender: at('shopper_gender', 'shoppergender'),
+    parent: at('group', 'sourcequery parentqueryid sourcequeryid derivedfrom parentid sourceid basequery originalquery parentquery seedquery groupid'),
   };
 }
 

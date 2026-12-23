@@ -18,6 +18,7 @@ function sizeBand(raw) {
   if (/^(m|medium|regular)$/.test(s)) return 'medium';
   if (/^(l|large|wide)$/.test(s)) return 'wide';
   if (/^(xl|xxl|extra large|extra wide)$/.test(s)) return 'extra-wide';
+  if (/teen/.test(s)) return null;
   return concepts(s).find((c) => c.meaning.z)?.meaning.z ?? null;
 }
 
@@ -28,6 +29,8 @@ export function toProduct(row) {
   const colourC = concepts(colourRaw ?? ''), nameC = concepts(name ?? ''), finishC = concepts(row.finish ?? '');
   const colourSrc = colourC.some((c) => c.meaning.c || c.meaning.f) ? colourC : nameC;
   const shapeC = concepts(shapeRaw ?? '');
+  // Colours named only on the temples, or in the name or title, count as accents.
+  const accentC = [...concepts(row.templeColour ?? ''), ...nameC, ...concepts(row.text ?? '')];
   const finishFlag = /^(yes|true|1|y)$/i.test(row.finish ?? '') ? 'transparent' : null;
   const finishHit = [finishC, colourC, nameC].map((l) => l.find((c) => c.meaning.f)).find(Boolean);
   let width = num(row.width), size = str(row.size);
@@ -40,18 +43,19 @@ export function toProduct(row) {
     id: String(row.id).trim(), name: name ?? `Frame ${row.id}`, brand: str(row.brand), price: num(row.price),
     image: str(row.image), colourRaw, shapeRaw, sizeRaw: size, materialRaw: str(row.material), rimRaw: str(row.rim),
     categoryRaw: str(row.category), genderRaw: str(row.gender),
-    colours: pick(colourSrc, 'c'), tones: uniq([...pick(colourSrc, 't'), ...pick(finishC, 't')]),
+    colours: pick(colourSrc, 'c'), tones: uniq([...pick(colourSrc, 't'), ...pick(finishC, 't'), ...pick([...nameC, ...concepts(row.text ?? '')], 't').filter((t) => t === 'matte' || t === 'glossy')]),
     finish: finishFlag ?? finishHit?.meaning.f ?? null,
+    accents: pick(accentC, 'c'), accentFinish: accentC.find((c) => c.meaning.f)?.meaning.f ?? null,
     shapes: pick(shapeC, 's').length ? pick(shapeC, 's') : pick(nameC, 's'),
     material: find(row.material, 'm') ?? find(name, 'm'), rim: find(row.rim, 'r') ?? find(row.shape, 'r') ?? find(name, 'r'),
     category: find(row.category, 'g') ?? find(name, 'g'), gender: find(row.gender, 'x'),
     fit: labelled ?? (width && width >= 90 && width <= 190 ? bandFromWidth(width) : null),
     fitSource: labelled ? 'label' : width ? 'width' : null,
-    width, lens: num(row.lens), bridge: num(row.bridge), temple: num(row.temple),
+    weight: num(row.weight), lightLabel: /light/i.test(row.weightGroup ?? ''), width, lens: num(row.lens), bridge: num(row.bridge), temple: num(row.temple),
     popularity: num(row.popularity) ?? 0, demo: !!row.demo,
   };
   if (/\bkid|\bjunior/i.test(`${row.gender ?? ''} ${row.category ?? ''}`)) p.gender = 'kids';
-  p.text = new Set([name, p.brand, p.id, colourRaw, shapeRaw, p.materialRaw, p.rimRaw, p.categoryRaw, p.genderRaw, str(row.text)]
+  p.text = new Set([name, str(row.templeColour), p.brand, p.id, colourRaw, shapeRaw, p.materialRaw, p.rimRaw, p.categoryRaw, p.genderRaw, str(row.text)]
     .filter(Boolean).flatMap(tokens));
   return p;
 }
@@ -70,9 +74,9 @@ export function buildIndex(rows, meta = {}) {
   for (const p of products) p.pop = maxPop ? Math.log1p(p.popularity) / Math.log1p(maxPop) : 0;
   const share = (f) => (products.length ? products.filter(f).length / products.length : 0);
   return {
-    products, byId, vocab, meta, hasPopularity: maxPop > 0,
+    products, byId, vocab, meta, brandWords: [...new Set([...brands.keys()].flatMap((b) => b.split(' ')))].filter((w) => w.length >= 5), hasPopularity: maxPop > 0,
     coverage: {
-      price: share((p) => p.price), fit: share((p) => p.fit), colours: share((p) => p.colours.length),
+      price: share((p) => p.price), width: share((p) => p.width), fit: share((p) => p.fit), colours: share((p) => p.colours.length),
       shapes: share((p) => p.shapes.length), finish: share((p) => p.finish), image: share((p) => p.image),
     },
     brandAt(toks, i) {
@@ -84,4 +88,4 @@ export function buildIndex(rows, meta = {}) {
     },
   };
 }
-export const fitsShopper = (p, band) => (FIT_ACCEPTS[band] ?? []).includes(p.fit);
+export const fitsShopper = (p, it) => (it.fitRange ? p.width !== null && p.width >= it.fitRange.min && p.width <= it.fitRange.max : (FIT_ACCEPTS[it.fit] ?? []).includes(p.fit));
