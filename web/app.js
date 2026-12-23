@@ -126,6 +126,8 @@ const MARK = { match: '✓', near: '≈', miss: '✕', unknown: '?' };
 const SAY = { match: 'matches', near: 'close', miss: 'does not match', unknown: 'not listed' };
 const tinted = (r) => ({ ...r, tint: /sun/i.test(r.listed.type ?? '') });
 const cut = (r) => `<img class="cut" src="./renders/${encodeURIComponent(r.id)}.webp" alt="3D render of ${h(r.name)}, a fictional frame" draggable="false"><div class="fallback" hidden>${illustrate(tinted(r))}</div>`;
+// A real product on the stage: its front photo, with the side photo waiting behind it.
+const turntable = (r) => `<div class="turn" title="Drag to turn"><img class="front" src="${h(r.image)}" alt="${h(r.name)}, front" draggable="false" referrerpolicy="no-referrer"><div class="fallback" hidden>${illustrate(tinted(r))}</div>${r.imageSide ? `<img class="side" src="${h(r.imageSide)}" alt="${h(r.name)}, side" draggable="false" referrerpolicy="no-referrer">` : ''}</div>`;
 const picture = (r, opts) => (r.demo ? cut(r) : r.image ? `<img src="${h(r.image)}" alt="${h(r.name)}" referrerpolicy="no-referrer"><div class="fallback" hidden>${illustrate(tinted(r), opts)}</div>` : illustrate(tinted(r), opts));
 
 // ---- the stage: one big frame, on a colour taken from that frame ----------
@@ -154,11 +156,12 @@ function star(moved = true) {
   } else if (moved) {
     box.classList.remove('live');
     box.querySelectorAll('.now').forEach((el) => { el.className = 'out'; setTimeout(() => el.remove(), 700); });
-    box.insertAdjacentHTML('beforeend', `<div class="now">${picture(r, { hero: true })}</div>`);
+    box.insertAdjacentHTML('beforeend', `<div class="now">${!r.demo && r.image ? turntable(r) : picture(r, { hero: true })}</div>`);
+    turned.goal = turned.at = 0; spinPhotos();
   }
   title(state.searched ? r.name : null);
   const fit = state.intent.fit;
-  $('left').innerHTML = `<p class="kicker">${state.searched ? (r.full ? (show.at ? `Match ${show.at + 1}` : 'Best match') : understood() ? `Closest ${show.at + 1}` : 'Just browsing') : h(r.name)}</p><p>${h(state.searched ? r.why || r.caveats[0] || '' : [r.listed.shape, r.listed.colour, r.listed.material].filter(Boolean).join(', '))}</p>${r.demo ? '<small>Fictional product. Drag to spin it.</small>' : r.image ? '' : '<small>No photo. Illustration only.</small>'}`;
+  $('left').innerHTML = `<p class="kicker">${state.searched ? (r.full ? (show.at ? `Match ${show.at + 1}` : 'Best match') : understood() ? `Closest ${show.at + 1}` : 'Just browsing') : h(r.name)}</p><p>${h(state.searched ? r.why || r.caveats[0] || '' : [r.listed.shape, r.listed.colour, r.listed.material].filter(Boolean).join(', '))}</p>${r.demo ? '<small>Fictional product. Drag to spin it.</small>' : r.image ? `<small>Drag to ${r.imageSide ? 'see the side' : 'tilt it'}.</small>` : '<small>No photo. Illustration only.</small>'}`;
   $('dots').innerHTML = Object.entries(COLOURS).filter(([k]) => k !== 'multicolour').map(([k, v]) => `<button type="button" id="dot-${k}" data-colour="${k}" aria-pressed="${state.intent.colours.includes(k)}" aria-label="${v} frames" title="${v}"><i class="dot" data-c="${k}"></i></button>`).join('');
   $('right').innerHTML = `<p class="big">${r.price === null ? 'No price' : rupees(r.price)}</p><p class="lab" id="fitLab">Your size</p><div class="sizes" role="group" aria-labelledby="fitLab">${Object.entries(FITS).map(([k, v]) => `<button type="button" id="size-${k}" data-fit="${k}" aria-pressed="${fit === k}" aria-label="${v}" title="${v}">${{ narrow: 'N', medium: 'M', wide: 'W', 'extra-wide': 'XW' }[k]}</button>`).join('')}</div>`;
   const n = show.list[(show.at + 1) % show.list.length];
@@ -190,6 +193,34 @@ $('stage').addEventListener('click', (e) => {
   if (b.dataset.fit) { state.intent.fit = state.intent.fit === b.dataset.fit ? null : b.dataset.fit; state.intent.fitRange = null; again(); }
 });
 
+// Drag turns the photo; past halfway it becomes the side view. The pointer adds a slight tilt.
+const turned = { at: 0, goal: 0, tiltX: 0, tiltY: 0, x: 0, y: 0, held: false, from: 0, running: false };
+function spinPhotos() {
+  if (turned.running) return;
+  turned.running = true;
+  (function frame() {
+    const el = $('star').querySelector('.now .turn');
+    if (!el) { turned.running = false; return; }
+    turned.at += (turned.goal - turned.at) * 0.16; turned.x += (turned.tiltX - turned.x) * 0.1; turned.y += (turned.tiltY - turned.y) * 0.1;
+    const side = el.querySelector('.side'), a = turned.at, dir = a < 0 ? -1 : 1, far = Math.abs(a), front = el.querySelector('.front');
+    const swap = side ? Math.min(1, Math.max(0, (far - 34) / 18)) : 0;
+    if (front) { front.style.transform = `rotateX(${-turned.y}deg) rotateY(${a + turned.x}deg)`; front.style.opacity = 1 - swap; }
+    if (side) { side.style.transform = `rotateX(${-turned.y}deg) rotateY(${dir * (far - 80) * 0.8 + turned.x}deg) scaleX(${dir})`; side.style.opacity = swap; }
+    requestAnimationFrame(frame);
+  })();
+}
+$('star').addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('.turn')) return;
+  turned.held = true; turned.from = e.clientX - turned.goal * 4; $('star').setPointerCapture(e.pointerId);
+  if (!show.paused) { show.paused = true; star(false); }
+});
+$('star').addEventListener('pointermove', (e) => { if (turned.held) turned.goal = Math.max(-88, Math.min(88, (e.clientX - turned.from) / 4)); });
+for (const type of ['pointerup', 'pointercancel']) $('star').addEventListener(type, () => {
+  if (!turned.held) return;
+  turned.held = false; // settle on the nearest view that has a photo
+  turned.goal = $('star').querySelector('.now .side') && Math.abs(turned.goal) > 38 ? Math.sign(turned.goal) * 80 : 0;
+});
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('stage').addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { turned.tiltX = (e.clientX / innerWidth - 0.5) * 26; turned.tiltY = (e.clientY / innerHeight - 0.5) * 16; } });
 // Grabbing the frame stops the slideshow, so it doesn't slip away.
 $('spin').addEventListener('grab', () => { if (!show.paused) { show.paused = true; star(false); } });
 document.addEventListener('keydown', (e) => {
@@ -252,6 +283,7 @@ function renderResults() {
     + `<p class="tail">${left > 0 && state.limit < 60 ? `<button type="button" class="ghost" data-act="more">Show more</button>` : ''}<small>Searched in ${d.ms < 1 ? 'under 1' : Math.round(d.ms)} ms</small></p>`;
 }
 document.addEventListener('error', (e) => { // a photo that won't load becomes an illustration
+  if (e.target.classList?.contains('side')) { e.target.remove(); return; }
   if (e.target.tagName === 'IMG' && e.target.nextElementSibling?.classList.contains('fallback')) { e.target.nextElementSibling.hidden = false; e.target.remove(); }
 }, true);
 $('results').addEventListener('click', (e) => {

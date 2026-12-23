@@ -26,6 +26,7 @@ export function createApp(dataDir) {
     for (const r of res.results) {
       const p = index.byId.get(normalise(r.id));
       r.image = localImage(data, p) ? `/api/image/${encodeURIComponent(p.id)}` : p.image ? firstUrl(p.image) : null;
+      r.imageSide = r.image && p.imageSide ? firstUrl(p.imageSide) : null;
       delete r.hasImage;
     }
     return res;

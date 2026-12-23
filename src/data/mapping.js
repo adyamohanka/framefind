@@ -19,6 +19,7 @@ const EXACT = {
   temple: 'templelength templesize temple templemm templelengthmm templesizemm',
   gender: 'targetgender productgender idealfor gender',
   image: 'imageurl image imagepath imagelink frontimage imageurls images photo primaryimage thumbnail',
+  imageSide: 'sideimageurl sideimage imageside',
   finish: 'transparency frametransparency finish framefinish translucency opacity',
   popularity: 'purchasecount soldcount unitssold ordercount popularity purchases orders',
   weight: 'weightg weight weightgrams', weightGroup: 'weightgroup',

@@ -41,7 +41,7 @@ export function toProduct(row) {
 
   const p = {
     id: String(row.id).trim(), name: name ?? `Frame ${row.id}`, brand: str(row.brand), price: num(row.price),
-    image: str(row.image), colourRaw, shapeRaw, sizeRaw: size, materialRaw: str(row.material), rimRaw: str(row.rim),
+    image: str(row.image), imageSide: str(row.imageSide), colourRaw, shapeRaw, sizeRaw: size, materialRaw: str(row.material), rimRaw: str(row.rim),
     categoryRaw: str(row.category), genderRaw: str(row.gender),
     colours: pick(colourSrc, 'c'), tones: uniq([...pick(colourSrc, 't'), ...pick(finishC, 't'), ...pick([...nameC, ...concepts(row.text ?? '')], 't').filter((t) => t === 'matte' || t === 'glossy')]),
     finish: finishFlag ?? finishHit?.meaning.f ?? null,
