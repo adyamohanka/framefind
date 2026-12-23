@@ -1,7 +1,7 @@
 // Draws a generic frame from its listed attributes when there is no photo.
 const HEX = { pink: '#e08a9b', red: '#a92a3a', orange: '#dd7440', yellow: '#e0ac3a', green: '#6f9468', blue: '#4a72ab', purple: '#8d6aab', brown: '#8a5a3a', beige: '#dcc7a8', tortoise: '#8a5228', black: '#29272a', grey: '#8b8a8e', white: '#f4f1ec', silver: '#c3c7cc', gold: '#d3a650', multicolour: '#a2607a' };
 // Stage colours for each family: centre glow, then edge.
-const STAGE = { pink: ['#d9728a', '#8e3049'], red: ['#c4394b', '#5c0d1a'], orange: ['#ea7a2f', '#8a3508'], yellow: ['#d79a22', '#744a05'], green: ['#6f9a72', '#24452f'], blue: ['#5585c2', '#1a3560'], purple: ['#9a78bd', '#432a63'], brown: ['#a8744d', '#482a17'], beige: ['#b89d7a', '#5a4630'], tortoise: ['#b8763c', '#4a2711'], black: ['#77757c', '#222125'], grey: ['#97979d', '#3b3b42'], white: ['#9fa4ad', '#434954'], silver: ['#97a0ab', '#38414d'], gold: ['#c08f35', '#573a0b'], multicolour: ['#b06a94', '#432148'] };
+const STAGE = { pink: ['#c9546f', '#7a2239'], red: ['#c4394b', '#5c0d1a'], orange: ['#ea7a2f', '#8a3508'], yellow: ['#d79a22', '#744a05'], green: ['#6f9a72', '#24452f'], blue: ['#5585c2', '#1a3560'], purple: ['#9a78bd', '#432a63'], brown: ['#a8744d', '#482a17'], beige: ['#b89d7a', '#5a4630'], tortoise: ['#b8763c', '#4a2711'], black: ['#77757c', '#222125'], grey: ['#97979d', '#3b3b42'], white: ['#9fa4ad', '#434954'], silver: ['#97a0ab', '#38414d'], gold: ['#c08f35', '#573a0b'], multicolour: ['#b06a94', '#432148'] };
 export const stage = (r) => STAGE[r?.colours[0]] ?? (r?.finish ? ['#86a3ad', '#2c4650'] : STAGE.pink);
 const LENS = {
   round: 'M55 4A39 39 0 1 1 54.9 4Z',
@@ -11,10 +11,10 @@ const LENS = {
   'soft-square': 'M55 6C84 6 99 10 99 32C99 62 86 78 55 78C24 78 11 62 11 32C11 10 26 6 55 6Z',
   rectangle: 'M14 18H96Q105 18 104 27L101 59Q100 68 91 68H19Q10 68 9 59L6 27Q5 18 14 18Z',
   'soft-rectangle': 'M55 15C90 15 104 18 104 36C104 60 92 70 55 70C18 70 6 60 6 36C6 18 20 15 55 15Z',
-  wayfarer: 'M10 9Q50 5 96 13Q102 15 100 25L92 60Q87 77 70 77H42Q24 77 18 60L6 20Q4 10 10 9Z',
+  wayfarer: 'M10 9Q50 5 96 12Q102 14 101 24L96 60Q92 76 74 77H38Q20 77 15 60L7 21Q5 10 10 9Z',
   'cat-eye': 'M4 6Q30 14 60 13Q98 13 99 30Q98 74 58 74Q22 74 14 40Q12 24 2 12Q0 5 4 6Z',
   butterfly: 'M4 8Q50 4 92 20Q101 25 98 40Q92 66 60 76Q24 84 12 54Q6 36 2 16Q1 9 4 8Z',
-  aviator: 'M12 10Q55 4 96 12Q104 15 101 32Q95 58 72 74Q52 86 32 74Q12 60 7 32Q4 12 12 10Z',
+  aviator: 'M14 12Q40 6 78 9Q100 11 101 26Q101 48 84 66Q66 83 42 76Q14 66 8 34Q6 16 14 12Z',
   geometric: 'M28 8H82L102 32L88 76H22L8 32Z', hexagonal: 'M32 7H78L101 42L78 77H32L9 42Z',
   browline: 'M12 14H98Q102 14 101 24Q98 74 55 76Q12 74 9 24Q8 14 12 14Z', shield: 'M4 12H108V60Q80 80 40 74Q8 66 4 12Z',
 };

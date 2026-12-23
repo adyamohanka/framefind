@@ -8,6 +8,8 @@ FrameFind turns vague eyewear taste into precise, explainable frame results, the
 
 It reads that sentence into editable preferences, ranks the catalogue and says in plain English why each frame is there. It runs locally with no API key, no LLM and no packages to install.
 
+The demo frames are live 3D: drag to spin them, tap a colour, or type and watch the results follow. With the real dataset, the product photos are shown instead.
+
 ## Run it
 
 You need Node.js 20 or newer.
@@ -106,4 +108,6 @@ Record with `npm run demo`, so no confidential catalogue rows appear in a public
 | 0:44 | Click "Gold aviator for a wide face" | "When nothing matches everything, it doesn't pretend. It says what's missing and lets me choose what to give up." |
 | 0:54 | Switch to `npm start` with the dataset and show only the Relevance check | "On the real 10,000 frames, 91% of held-out searches get a correct frame in the top ten. No API key, and no cost per search." |
 
-Font: Archivo, under the SIL Open Font License (see `web/fonts`).
+## Credits
+
+The 3D models in `web/models` are generic shapes made for this demo. They do not copy any real product. 3D library: three.js, MIT licence (`web/vendor`). Font: Archivo, SIL Open Font License (`web/fonts`).

@@ -125,7 +125,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.q
 const MARK = { match: '✓', near: '≈', miss: '✕', unknown: '?' };
 const SAY = { match: 'matches', near: 'close', miss: 'does not match', unknown: 'not listed' };
 const tinted = (r) => ({ ...r, tint: /sun/i.test(r.listed.type ?? '') });
-const picture = (r, opts) => (r.image ? `<img src="${h(r.image)}" alt="${h(r.name)}" referrerpolicy="no-referrer"><div class="fallback" hidden>${illustrate(tinted(r), opts)}</div>` : illustrate(tinted(r), opts));
+const cut = (r) => `<img class="cut" src="./renders/${encodeURIComponent(r.id)}.webp" alt="3D render of ${h(r.name)}, a fictional frame" draggable="false"><div class="fallback" hidden>${illustrate(tinted(r))}</div>`;
+const picture = (r, opts) => (r.demo ? cut(r) : r.image ? `<img src="${h(r.image)}" alt="${h(r.name)}" referrerpolicy="no-referrer"><div class="fallback" hidden>${illustrate(tinted(r), opts)}</div>` : illustrate(tinted(r), opts));
 
 // ---- the stage: one big frame, on a colour taken from that frame ----------
 const show = { list: [], at: 0, timer: null, paused: matchMedia('(prefers-reduced-motion: reduce)').matches };
@@ -138,24 +139,34 @@ function setStars(results) {
   star(!same);
   if (list[0]) document.documentElement.style.setProperty('--band', stage(list[0])[1]);
 }
+// The 3D viewer loads only when a fictional demo frame is on the stage.
+let viewer = null;
+const stage3d = () => (viewer ??= import('./viewer3d.js').then((m) => m.createViewer($('spin'))));
 function star(moved = true) {
   clearTimeout(show.timer);
   const r = show.list[show.at], box = $('star'), focus = document.activeElement?.id;
   if (!r) { box.innerHTML = $('left').innerHTML = $('right').innerHTML = $('next').innerHTML = ''; title(null); return; }
   const [a, b] = stage(r); $('stage').style.setProperty('--a', a); $('stage').style.setProperty('--b', b);
-  if (moved) {
+  if (moved && r.demo && viewer !== false) {
+    box.querySelectorAll('.now').forEach((el) => el.remove());
+    const token = r.id;
+    stage3d().then((v) => v.show(tinted(r))).then(() => box.classList.add('live')).catch(() => { viewer = false; box.classList.remove('live'); if (show.list[show.at]?.id === token) star(); });
+  } else if (moved) {
+    box.classList.remove('live');
     box.querySelectorAll('.now').forEach((el) => { el.className = 'out'; setTimeout(() => el.remove(), 700); });
     box.insertAdjacentHTML('beforeend', `<div class="now">${picture(r, { hero: true })}</div>`);
   }
   title(state.searched ? r.name : null);
   const fit = state.intent.fit;
-  $('left').innerHTML = `<p class="kicker">${state.searched ? (r.full ? (show.at ? `Match ${show.at + 1}` : 'Best match') : `Closest ${show.at + 1}`) : h(r.name)}</p><p>${h(state.searched ? r.why || r.caveats[0] || '' : [r.listed.shape, r.listed.colour, r.listed.material].filter(Boolean).join(', '))}</p>${r.demo ? '<small>Fictional product</small>' : r.image ? '' : '<small>No photo. Illustration only.</small>'}`;
+  $('left').innerHTML = `<p class="kicker">${state.searched ? (r.full ? (show.at ? `Match ${show.at + 1}` : 'Best match') : understood() ? `Closest ${show.at + 1}` : 'Just browsing') : h(r.name)}</p><p>${h(state.searched ? r.why || r.caveats[0] || '' : [r.listed.shape, r.listed.colour, r.listed.material].filter(Boolean).join(', '))}</p>${r.demo ? '<small>Fictional product. Drag to spin it.</small>' : r.image ? '' : '<small>No photo. Illustration only.</small>'}`;
+  $('dots').innerHTML = Object.entries(COLOURS).filter(([k]) => k !== 'multicolour').map(([k, v]) => `<button type="button" id="dot-${k}" data-colour="${k}" aria-pressed="${state.intent.colours.includes(k)}" aria-label="${v} frames" title="${v}"><i class="dot" data-c="${k}"></i></button>`).join('');
   $('right').innerHTML = `<p class="big">${r.price === null ? 'No price' : rupees(r.price)}</p><p class="lab" id="fitLab">Your size</p><div class="sizes" role="group" aria-labelledby="fitLab">${Object.entries(FITS).map(([k, v]) => `<button type="button" id="size-${k}" data-fit="${k}" aria-pressed="${fit === k}" aria-label="${v}" title="${v}">${{ narrow: 'N', medium: 'M', wide: 'W', 'extra-wide': 'XW' }[k]}</button>`).join('')}</div>`;
   const n = show.list[(show.at + 1) % show.list.length];
   $('next').innerHTML = show.list.length < 2 ? '' : `<button type="button" id="nextFrame" aria-label="Next frame: ${h(n.name)}">${picture(n)}<span>Next</span></button><button type="button" id="pause">${show.paused ? 'Play' : 'Pause'}</button>`;
-  if (/^(size-|nextFrame|pause)/.test(focus ?? '')) $(focus)?.focus();
+  if (/^(size-|dot-|nextFrame|pause)/.test(focus ?? '')) $(focus)?.focus();
   if (!show.paused && show.list.length > 1) show.timer = setTimeout(() => { if (document.activeElement === $('q') || document.hidden || scrollY > innerHeight * 0.7) { star(false); return; } step(); }, 4200);
 }
+const understood = () => state.data.preferences.length || state.intent.fit || state.intent.fitRange || state.intent.budget.max !== null || state.intent.budget.min !== null || Object.values(state.intent.exclude).some((l) => l.length) || state.intent.productId;
 const step = () => { show.at = (show.at + 1) % show.list.length; star(); };
 function title(name) {
   const t = $('title'), words = (name ?? '').split(/\s+/), key = name ?? '';
@@ -172,14 +183,31 @@ $('stage').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'nextFrame') step();
   if (b.id === 'pause') { show.paused = !show.paused; star(false); }
+  if (b.dataset.colour) {
+    const c = b.dataset.colour, on = state.intent.colours.includes(c);
+    state.intent.colours = on ? [] : [c]; state.intent.colourTerms = []; state.intent.tones = []; state.intent.finish = null; state.intent.reference = null; $('q').value = ''; state.searched = true; show.at = 0; again();
+  }
   if (b.dataset.fit) { state.intent.fit = state.intent.fit === b.dataset.fit ? null : b.dataset.fit; state.intent.fitRange = null; again(); }
 });
+
+// Grabbing the frame stops the slideshow, so it doesn't slip away.
+$('spin').addEventListener('grab', () => { if (!show.paused) { show.paused = true; star(false); } });
+document.addEventListener('keydown', (e) => {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || !show.list.length || scrollY > innerHeight * 0.7) return;
+  if (e.key === 'ArrowRight') step();
+  if (e.key === 'ArrowLeft') { show.at = (show.at - 1 + show.list.length) % show.list.length; star(); }
+});
+function putOnStage(id) {
+  const r = state.data.results.find((x) => x.id === id); if (!r) return;
+  const at = show.list.findIndex((x) => x.id === id);
+  if (at < 0) show.list = [r, ...show.list]; show.at = Math.max(0, at); show.paused = true; star(); scrollTo({ top: 0, behavior: 'smooth' });
+}
 
 function card(r) {
   const facts = [r.listed.shape, r.listed.colour, r.listed.size && `Size ${r.listed.size}`, r.listed.rim, r.listed.material, r.listed.measurements].filter(Boolean);
   const drawn = illustrate(tinted(r));
   return `<article class="card">
-    <div class="photo">${r.image ? `<img src="${h(r.image)}" alt="${h(r.name)}" loading="lazy" referrerpolicy="no-referrer"><div class="fallback" hidden>${drawn}<small>Photo unavailable. Illustration only.</small></div>` : `<div class="fallback">${drawn}<small>${r.demo ? 'Fictional product' : 'No photo. Illustration only.'}</small></div>`}</div>
+    <div class="photo" data-stage="${h(r.id)}">${r.demo ? `${cut(r)}<small>Fictional · 3D render</small>` : r.image ? `<img src="${h(r.image)}" alt="${h(r.name)}" loading="lazy" referrerpolicy="no-referrer"><div class="fallback" hidden>${drawn}<small>Photo unavailable. Illustration only.</small></div>` : `<div class="fallback">${drawn}<small>${r.demo ? 'Fictional product' : 'No photo. Illustration only.'}</small></div>`}<button type="button" class="lift" data-stage="${h(r.id)}" aria-label="See ${h(r.name)} up close">See it up close</button></div>
     <div class="head"><h3>${h(r.name)}</h3><p class="price">${r.price === null ? 'Price not listed' : rupees(r.price)}</p></div>
     <p class="id">${h([r.demo ? null : r.brand, r.id].filter(Boolean).join(' · '))}</p>
     ${r.why || r.caveats.length ? `<p class="why">${h(r.why)}${r.caveats.length ? ` <span>${h(r.caveats.join('. '))}.</span>` : ''}</p>` : ''}
@@ -207,7 +235,8 @@ function renderResults() {
     return;
   }
   let head;
-  if (!asked) head = `<h2>${state.searched ? `${plural(d.total, 'frame')} inside your limits` : `Browse ${plural(d.total, 'frame')}`}</h2>`;
+  if (state.searched && !understood()) head = `<div class="notice"><h2>We didn’t catch a look in that.</h2><p>${state.intent.unused.length ? `“${h(state.intent.unused.join(', '))}” could mean anything, so nothing has been ranked. ` : ''}Add a colour, shape, size or budget, such as “bold red cat-eye under 2k”. Until then, here is everything.</p></div>`;
+  else if (!asked) head = `<h2>${state.searched ? `${plural(d.total, 'frame')} inside your limits` : `Browse ${plural(d.total, 'frame')}`}</h2>`;
   else if (d.fullCount) head = `<h2>${plural(d.fullCount, 'frame')} match${d.fullCount === 1 ? 'es' : ''} everything you asked for</h2>`;
   else {
     const top = d.results[0].parts.filter((p) => p.status !== 'match').map((p) => p.label);
@@ -226,6 +255,7 @@ document.addEventListener('error', (e) => { // a photo that won't load becomes a
   if (e.target.tagName === 'IMG' && e.target.nextElementSibling?.classList.contains('fallback')) { e.target.nextElementSibling.hidden = false; e.target.remove(); }
 }, true);
 $('results').addEventListener('click', (e) => {
+  const lift = e.target.closest('[data-stage]'); if (lift) { putOnStage(lift.dataset.stage); return; }
   const b = e.target.closest('button'); if (!b) return;
   const { act, relax, like } = b.dataset, it = state.intent;
   if (like) { state.filters = noFilters(); state.searched = true; $('q').value = ''; scrollTo({ top: 0 }); run({ query: '', reference: like }); }
@@ -259,8 +289,11 @@ $('runEval').addEventListener('click', async () => {
 
 // ---- start ----------------------------------------------------------------
 $('form').addEventListener('submit', async (e) => {
-  e.preventDefault(); $('q').blur(); scrollTo({ top: 0 }); await searchText($('q').value);
+  e.preventDefault(); clearTimeout(typing); $('q').blur(); scrollTo({ top: 0 }); await searchText($('q').value);
 });
+// Results follow the typing, once it pauses.
+let typing;
+$('q').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { if ($('q').value.trim().length > 2) searchText($('q').value); }, 320); });
 for (const q of EXAMPLES) {
   const b = Object.assign(document.createElement('button'), { type: 'button', textContent: q, title: q });
   b.addEventListener('click', () => { $('q').value = q; $('form').requestSubmit(); });
